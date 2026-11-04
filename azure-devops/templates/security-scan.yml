@@ -1,6 +1,7 @@
 # ============================================================================
-# Security Scanning Template
-# Enterprise DevSecOps Pipeline — Rahul Goyal
+# Security Scanning Template — Shift-Left DevSecOps & Supply Chain Defense
+# Author: Rahul Goyal (Senior Azure DevOps Engineer)
+# NIST SP 800-218 & CIS Benchmark Compliance
 # ============================================================================
 
 parameters:
@@ -10,37 +11,84 @@ parameters:
   - name: failOnHighSeverity
     type: boolean
     default: true
+  - name: checkovVersion
+    type: string
+    default: '3.2.391'
+  - name: trivyVersion
+    type: string
+    default: '0.59.1'
+  - name: gitleaksVersion
+    type: string
+    default: '8.24.0'
 
 steps:
+  # --------------------------------------------------------------------------
+  # 1. Secret Detection: Gitleaks (Pinned Binary, Zero Unverified curl|bash)
+  # --------------------------------------------------------------------------
   - script: |
-      pip install checkov
+      echo "==> Downloading pinned Gitleaks v${{ parameters.gitleaksVersion }}..."
+      curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${{ parameters.gitleaksVersion }}/gitleaks_${{ parameters.gitleaksVersion }}_linux_x64.tar.gz" -o gitleaks.tar.gz
+      tar -xzf gitleaks.tar.gz gitleaks
+      chmod +x gitleaks
+      ./gitleaks detect --source . --verbose --report-format json --report-path $(Build.ArtifactStagingDirectory)/gitleaks-report.json
+    displayName: 'Gitleaks — Pinned Hardcoded Secret Audit'
+
+  # --------------------------------------------------------------------------
+  # 2. IaC CIS Benchmark Policy Compliance: Pinned Checkov
+  # --------------------------------------------------------------------------
+  - script: |
+      echo "==> Installing pinned Checkov v${{ parameters.checkovVersion }}..."
+      pip install --upgrade pip
+      pip install "checkov==${{ parameters.checkovVersion }}"
+      mkdir -p $(System.DefaultWorkingDirectory)/checkov-report
       checkov -d ${{ parameters.workingDirectory }} \
         --framework terraform \
         --output cli \
         --output junitxml \
         --output-file-path $(System.DefaultWorkingDirectory)/checkov-report
-    displayName: 'Checkov — CIS Benchmark Scan'
+    displayName: 'Checkov — CIS Benchmark & Zero-Trust Audit'
     continueOnError: ${{ not(parameters.failOnHighSeverity) }}
 
+  # --------------------------------------------------------------------------
+  # 3. IaC Misconfiguration & Vulnerability Scan: Aqua Trivy (Replaces deprecated tfsec)
+  # --------------------------------------------------------------------------
   - script: |
-      curl -s https://raw.githubusercontent.com/aquasecurity/tfsec/master/scripts/install_linux.sh | bash
-      tfsec ${{ parameters.workingDirectory }} \
-        --format lovely,junit \
-        --out tfsec-results
-    displayName: 'TFSec — Terraform Security Scan'
+      echo "==> Installing pinned Trivy v${{ parameters.trivyVersion }}..."
+      curl -sfL "https://raw.githubusercontent.com/aquasecurity/trivy/v${{ parameters.trivyVersion }}/contrib/install.sh" | sh -s -- -b /tmp/bin "v${{ parameters.trivyVersion }}"
+      /tmp/bin/trivy config ${{ parameters.workingDirectory }} \
+        --severity HIGH,CRITICAL \
+        --exit-code $(if [ "${{ parameters.failOnHighSeverity }}" = "True" ]; then echo 1; else echo 0; fi) \
+        --format table
+    displayName: 'Trivy — IaC Misconfiguration & Compliance Scan'
     continueOnError: ${{ not(parameters.failOnHighSeverity) }}
 
+  # --------------------------------------------------------------------------
+  # 4. Supply Chain Security: CycloneDX Software Bill of Materials (SBOM) Export
+  # --------------------------------------------------------------------------
   - script: |
-      curl -sSfL https://github.com/gitleaks/gitleaks/releases/latest/download/gitleaks_linux_x64 -o gitleaks
-      chmod +x gitleaks
-      ./gitleaks detect --source . --report-format json --report-path gitleaks-report.json
-    displayName: 'Gitleaks — Secret Detection'
+      echo "==> Generating CycloneDX Software Bill of Materials (SBOM)..."
+      /tmp/bin/trivy fs \
+        --format cyclonedx \
+        --output $(Build.ArtifactStagingDirectory)/sbom.cyclonedx.json \
+        ${{ parameters.workingDirectory }}
+    displayName: 'Supply Chain Defense — CycloneDX SBOM Generation'
 
+  # --------------------------------------------------------------------------
+  # 5. Telemetry & Evidence Artifact Publishing
+  # --------------------------------------------------------------------------
   - task: PublishTestResults@2
-    displayName: 'Publish Security Scan Results'
+    displayName: 'Publish Security Scan JUnit Test Results'
     inputs:
       testResultsFormat: 'JUnit'
       testResultsFiles: '**/checkov-report/*.xml'
       searchFolder: '$(System.DefaultWorkingDirectory)'
-      testRunTitle: 'Security Scan Results'
+      testRunTitle: 'DevSecOps Quality Gate Results'
+    condition: always()
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish Security Reports & CycloneDX SBOM'
+    inputs:
+      targetPath: '$(Build.ArtifactStagingDirectory)'
+      artifact: 'Security-Compliance-Audit'
+      publishLocation: 'pipeline'
     condition: always()
