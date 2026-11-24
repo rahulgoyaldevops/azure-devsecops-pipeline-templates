@@ -1,7 +1,7 @@
 <div align="center">
 
 # 🔒 Azure DevSecOps Pipeline Templates
-
+[![Validate Templates](https://github.com/rahulgoyaldevops/azure-devsecops-pipeline-templates/actions/workflows/validate.yml/badge.svg)](https://github.com/rahulgoyaldevops/azure-devsecops-pipeline-templates/actions/workflows/validate.yml)
 [![Azure DevOps](https://img.shields.io/badge/Azure_DevOps-Pipelines-0078D7?style=for-the-badge&logo=azuredevops&logoColor=white)](https://azure.microsoft.com/en-us/products/devops)
 [![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/features/actions)
 [![Terraform](https://img.shields.io/badge/Terraform-IaC-623CE4?style=for-the-badge&logo=terraform&logoColor=white)](https://www.terraform.io/)
