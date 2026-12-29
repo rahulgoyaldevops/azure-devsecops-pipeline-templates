@@ -1,0 +1,107 @@
+name: Azure DevSecOps Security Suite
+
+on:
+  workflow_call:
+    inputs:
+      scan_path:
+        description: 'Repository path to scan'
+        required: false
+        type: string
+        default: '.'
+      container_image:
+        description: 'Optional container image reference (e.g., myacr.azurecr.io/app:tag) to scan'
+        required: false
+        type: string
+        default: ''
+      fail_on_severity:
+        description: 'Blocking severity threshold for Trivy scans'
+        required: false
+        type: string
+        default: 'CRITICAL,HIGH'
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  secrets-sast-sca:
+    name: Secrets, SAST (Semgrep), SCA & SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret Scan (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Secret Scan (TruffleHog)
+        uses: trufflesecurity/trufflehog@v3.101.0
+        with:
+          path: ${{ inputs.scan_path }}
+          extra_args: --only-verified
+
+      - name: SAST Scan (Semgrep)
+        uses: semgrep/semgrep-action@v1
+        with:
+          config: p/default
+        env:
+          SEMGREP_SEND_METRICS: 'off'
+
+      - name: SCA & Filesystem Vulnerability Scan (Trivy SARIF)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: ${{ inputs.scan_path }}
+          severity: ${{ inputs.fail_on_severity }}
+          ignore-unfixed: true
+          format: 'sarif'
+          output: 'trivy-fs-results.sarif'
+          exit-code: '1'
+
+      - name: Upload Trivy Filesystem SARIF to GitHub Security
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-fs-results.sarif'
+          category: 'trivy-fs'
+
+      - name: Generate CycloneDX SBOM (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: ${{ inputs.scan_path }}
+          format: 'cyclonedx'
+          output: 'sbom.cyclonedx.json'
+
+      - name: Upload CycloneDX SBOM Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'cyclonedx-sbom'
+          path: 'sbom.cyclonedx.json'
+          retention-days: 30
+
+  container-security:
+    name: Container Vulnerability Scan & SARIF
+    if: ${{ inputs.container_image != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scan Container Image (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ inputs.container_image }}
+          severity: ${{ inputs.fail_on_severity }}
+          ignore-unfixed: true
+          format: 'sarif'
+          output: 'trivy-image-results.sarif'
+          exit-code: '1'
+
+      - name: Upload Container SARIF to GitHub Security
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-image-results.sarif'
+          category: 'trivy-image'

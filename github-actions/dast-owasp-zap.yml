@@ -1,0 +1,55 @@
+name: OWASP ZAP DAST & API Security Scan
+
+on:
+  workflow_call:
+    inputs:
+      target_url:
+        description: 'Target Azure Web App / AKS Ingress URL to scan (e.g., https://dev.example.com)'
+        required: true
+        type: string
+      openapi_spec:
+        description: 'Optional OpenAPI/Swagger spec URL or file path for API security scan'
+        required: false
+        type: string
+        default: ''
+      fail_action:
+        description: 'Fail the workflow on OWASP ZAP alerts'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  zap-baseline-scan:
+    name: OWASP ZAP Baseline DAST Scan
+    if: ${{ inputs.openapi_spec == '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: ${{ inputs.target_url }}
+          fail_action: ${{ inputs.fail_action }}
+          artifact_name: 'zap-baseline-report'
+
+  zap-api-scan:
+    name: OWASP ZAP OpenAPI Security Scan
+    if: ${{ inputs.openapi_spec != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run OWASP ZAP API Scan
+        uses: zaproxy/action-api-scan@v0.7.0
+        with:
+          target: ${{ inputs.openapi_spec }}
+          format: openapi
+          fail_action: ${{ inputs.fail_action }}
+          artifact_name: 'zap-api-report'

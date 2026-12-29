@@ -84,6 +84,29 @@ jobs:
           framework: terraform
           soft_fail: false
 
+      - name: Trivy IaC Misconfiguration Scan (Azure)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'config'
+          scan-ref: ${{ inputs.working_directory }}
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+
+      - name: Generate Terraform CycloneDX SBOM
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: ${{ inputs.working_directory }}
+          format: 'cyclonedx'
+          output: 'terraform-sbom.cyclonedx.json'
+
+      - name: Upload Terraform SBOM Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'terraform-cyclonedx-sbom'
+          path: '${{ inputs.working_directory }}/terraform-sbom.cyclonedx.json'
+          retention-days: 30
+
   terraform-plan:
     name: Terraform Plan (Azure OIDC)
     needs: security-and-lint
@@ -115,3 +138,13 @@ jobs:
 
       - name: Terraform Plan
         run: terraform plan -no-color -out=tfplan
+
+      - name: Convert Terraform Plan to JSON
+        run: terraform show -json tfplan > tfplan.json
+
+      - name: Evaluate Azure OPA Guardrails (Conftest)
+        uses: open-policy-agent/conftest-action@v0.2.0
+        with:
+          files: '${{ inputs.working_directory }}/tfplan.json'
+          policy: '${{ github.workspace }}/policies/terraform-guardrails.rego'
+
