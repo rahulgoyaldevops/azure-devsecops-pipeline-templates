@@ -52,45 +52,47 @@
 ```
 azure-devsecops-pipeline-templates/
 │
-├── azure-devops/                         # Azure DevOps YAML Pipelines
-│   ├── templates/
-│   │   ├── terraform-validate.yml        # Format check + validate + lint
-│   │   ├── terraform-plan.yml            # Plan + cost estimation
-│   │   ├── terraform-apply.yml           # Apply with approval gate
-│   │   ├── terraform-destroy.yml         # Controlled teardown
-│   │   ├── security-scan.yml             # Checkov + tfsec + gitleaks
-│   │   └── drift-detection.yml           # Scheduled drift check
-│   │
-│   ├── pipelines/
-│   │   ├── infra-ci.yml                  # Full CI pipeline (PR trigger)
-│   │   ├── infra-cd.yml                  # Full CD pipeline (merge trigger)
-│   │   └── drift-scheduled.yml           # Cron-based drift detection
-│   │
-│   └── variable-groups/
-│       └── example-vars.md               # Variable group documentation
+├── .github/workflows/
+│   └── validate.yml                          # YAML, shell, opa check --strict & opa test -v
 │
-├── github-actions/                        # GitHub Actions Workflows
-│   ├── terraform-ci.yml                  # CI on Pull Request
-│   ├── terraform-cd.yml                  # CD on merge to main
-│   ├── drift-detection.yml               # Scheduled drift check
-│   └── pr-comment-plan.yml              # Post plan output to PR
+├── azure-devops/templates/                   # Azure DevOps YAML Templates
+│   ├── terraform-validate.yml                # Format check + validate + lint
+│   ├── terraform-plan.yml                    # Plan + cost estimation
+│   ├── terraform-apply.yml                   # Apply with approval gate
+│   └── security-scan.yml                     # Gitleaks + Checkov + Trivy + CycloneDX SBOM
 │
-├── scripts/
-│   ├── validate.sh                       # Pre-flight validation
-│   ├── cost-check.sh                     # Infracost threshold check
-│   └── rollback.sh                       # Terraform state rollback
+├── github-actions/                           # Reusable GitHub Actions Workflows (Azure)
+│   ├── devsecops-security-suite.yml          # Always-on Secrets, Semgrep SAST, Trivy SCA/Image SARIF & SBOM
+│   ├── dast-owasp-zap.yml                    # OWASP ZAP Baseline & OpenAPI DAST scan
+│   └── terraform-devsecops.yml               # Azure OIDC Terraform + Checkov + Trivy + OPA Conftest
 │
 ├── policies/
-│   ├── checkov/                          # Custom Checkov policies
-│   └── opa/                              # OPA/Rego policy rules
+│   ├── terraform-guardrails.rego             # OPA/Rego v1 Azure guardrails
+│   └── terraform-guardrails_test.rego        # OPA unit tests (verified in CI)
+│
+├── scripts/
+│   └── drift-check.sh                        # Scheduled Terraform drift check
 │
 ├── docs/
-│   ├── BRANCHING_STRATEGY.md             # Trunk-based branching guide
-│   ├── SECURITY_SCANNING.md              # Security tools configuration
-│   └── COST_GOVERNANCE.md                # FinOps in pipelines
+│   ├── BRANCHING_STRATEGY.md                 # Trunk-based branching guide
+│   ├── ENTERPRISE_PIPELINE_DESIGN.md         # Enterprise pipeline architecture
+│   ├── OWASP_DEVSECOPS_COMPLIANCE_MATRIX.md  # OWASP / NIST SSDF / CIS Azure mapping & SLAs
+│   └── THREAT_MODEL_STRIDE.md                # Azure CI/CD supply-chain STRIDE threat model
 │
+├── azure-pipelines-root.yml
 └── README.md
 ```
+
+## 🔐 OWASP DevSecOps Suite (Azure Edition)
+
+| File | Purpose |
+| :--- | :--- |
+| [`github-actions/devsecops-security-suite.yml`](github-actions/devsecops-security-suite.yml) | Zero-secret reusable workflow: **Gitleaks + TruffleHog**, **Semgrep SAST**, **Trivy `fs`/container SARIF upload**, **CycloneDX SBOM** |
+| [`github-actions/dast-owasp-zap.yml`](github-actions/dast-owasp-zap.yml) | Reusable **OWASP ZAP** DAST Baseline & OpenAPI/Swagger scan with configurable blocking gate |
+| [`github-actions/terraform-devsecops.yml`](github-actions/terraform-devsecops.yml) | Azure OIDC Terraform workflow with **Checkov**, **Trivy `config`**, **CycloneDX SBOM**, and **OPA Conftest** |
+| [`policies/terraform-guardrails_test.rego`](policies/terraform-guardrails_test.rego) | OPA v1 unit tests validating Azure tagging, no NIC Public IP, and HTTPS-only Storage rules |
+| [`docs/OWASP_DEVSECOPS_COMPLIANCE_MATRIX.md`](docs/OWASP_DEVSECOPS_COMPLIANCE_MATRIX.md) | Mapping to **OWASP DevSecOps Guideline**, **NIST SP 800-218 SSDF**, **CIS Azure**, and remediation SLAs |
+| [`docs/THREAT_MODEL_STRIDE.md`](docs/THREAT_MODEL_STRIDE.md) | **STRIDE Threat Model** for Azure CI/CD and software supply chain |
 
 ## 🛡️ Security Gates
 
