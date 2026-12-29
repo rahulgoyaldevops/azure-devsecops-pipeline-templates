@@ -20,3 +20,11 @@ jobs:
         run: |
           python3 -c "import yaml, glob; [yaml.safe_load(open(f)) for f in glob.glob('**/*.yml', recursive=True)]"
           bash -n scripts/*.sh 2>/dev/null || true
+
+      - name: Setup OPA
+        uses: open-policy-agent/setup-opa@v2
+
+      - name: Check and Test Rego Policies
+        run: |
+          opa check --strict policies/
+          opa test -v policies/
